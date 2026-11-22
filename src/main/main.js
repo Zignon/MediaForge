@@ -6,6 +6,7 @@ const os = require('os');
 const hardware = require('./hardware');
 const { JobQueue } = require('./jobs');
 const { CONTAINERS } = require('./encoder-args');
+const preview = require('./preview');
 
 const VIDEO_EXT = ['mkv', 'mp4', 'avi', 'mpg', 'mpeg', 'mov', 'wmv', 'ts', 'm2ts', 'mts', 'webm', 'flv', 'm4v', 'vob', '3gp', 'ogv', 'divx', 'asf', 'mxf', 'm2v'];
 
@@ -85,7 +86,14 @@ ipcMain.handle('dialog:outputDir', async () => {
   settings.outputDir = r.filePaths[0]; saveSettings(); return settings.outputDir;
 });
 ipcMain.handle('queue:addPaths', async (_e, paths) => (await queue.add(collectFiles(paths))).map(jobView));
-ipcMain.handle('queue:remove', (_e, id) => queue.remove(id));
+ipcMain.handle('queue:remove', (_e, id) => { const j = queue.jobs.get(id); if (j) preview.forget(j.input); queue.remove(id); });
+ipcMain.handle('preview:frame', async (_e, { id, seconds, maxWidth }) => {
+  const j = queue.jobs.get(id);
+  if (!j || !j.info) throw new Error('File not ready');
+  const dur = j.info.duration || 0;
+  const t = Math.max(0, Math.min(dur > 1 ? dur - 0.5 : 0, Number(seconds) || 0));
+  return { id, seconds: t, dataUrl: await preview.extractFrame(j.input, t, maxWidth || 640) };
+});
 ipcMain.handle('queue:cancel', (_e, id) => queue.cancel(id));
 ipcMain.handle('queue:clearFinished', () => queue.clearFinished());
 ipcMain.handle('queue:start', () => { queue.start(settings); if (blockerId === null) blockerId = powerSaveBlocker.start('prevent-app-suspension'); return true; });

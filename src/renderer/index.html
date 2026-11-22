@@ -33,6 +33,22 @@
           <button class="btn ghost" id="btnClear" title="Remove finished, failed and cancelled items">Clear finished</button>
         </div>
       </div>
+      <div class="preview hidden" id="preview">
+        <div class="preview-stage" id="previewStage">
+          <img id="previewImg" alt="" draggable="false">
+          <div class="preview-overlay" id="previewOverlay"></div>
+          <button class="preview-close" id="previewClose" title="Close preview">✕</button>
+          <div class="preview-badge" id="previewBadge"></div>
+        </div>
+        <div class="preview-strip" id="previewStrip"></div>
+        <div class="preview-controls">
+          <button class="btn ghost tiny" id="previewPrev" title="Back 10 s">⟸</button>
+          <input type="range" id="previewScrub" min="0" max="1000" value="0" step="1">
+          <button class="btn ghost tiny" id="previewNext" title="Forward 10 s">⟹</button>
+          <span class="preview-time" id="previewTime">0:00 / 0:00</span>
+        </div>
+        <div class="preview-info" id="previewInfo"></div>
+      </div>
       <div class="queue-list" id="queueList">
         <div class="empty" id="emptyState">
           <div class="empty-anvil"></div>

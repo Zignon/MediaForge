@@ -119,10 +119,12 @@ function bindSettings() {
       if (f === 'quality') $('qualityVal').textContent = v;
       await window.forge.updateSettings({ [f]: v });
       if (['container', 'videoCodec', 'encoder', 'audioCodec'].includes(f)) applySettingsToUI();
+      renderPreviewInfo();
     });
   }
   const seg = (id, key) => { for (const b of $(id).children) b.addEventListener('click', async () => { state.settings[key] = b.dataset.v; await window.forge.updateSettings({ [key]: b.dataset.v }); applySettingsToUI(); }); };
   seg('speedSeg', 'speed'); seg('qmodeSeg', 'qualityMode');
+  for (const id of ['resolution', 'fps']) $(id).addEventListener('change', renderPreviewInfo);
   $('btnOutputDir').addEventListener('click', async () => { const d = await window.forge.chooseOutputDir(); if (d) { state.settings.outputDir = d; renderDestination(); } });
   $('btnOpenOutputDir').addEventListener('click', () => window.forge.openPath(state.settings.outputDir));
   for (const id of ['outputModeCustom', 'outputModeSource']) {
@@ -130,7 +132,7 @@ function bindSettings() {
   }
   $('presetSelect').addEventListener('change', async (e) => {
     const p = PRESETS[e.target.value]; e.target.value = ''; if (!p) return;
-    Object.assign(state.settings, p); await window.forge.updateSettings(p); applySettingsToUI();
+    Object.assign(state.settings, p); await window.forge.updateSettings(p); applySettingsToUI(); renderPreviewInfo();
   });
 }
 
@@ -172,7 +174,7 @@ async function detectHardware() {
 function jobEl(j) {
   let el = document.querySelector(`.job[data-id="${j.id}"]`);
   if (!el) { el = document.createElement('div'); el.className = 'job'; el.dataset.id = j.id; $('queueList').appendChild(el); }
-  el.className = `job ${j.status}`;
+  el.className = `job ${j.status}${state.previewId === j.id ? ' selected' : ''}`;
   const i = j.info;
   const meta = i ? `${i.video.width}×${i.video.height} · ${(i.video.codec || '').toUpperCase()} · ${i.video.fps} fps · ${fmtTime(i.duration)} · ${fmtBytes(i.size)}${i.audio.length ? ` · ${i.audio.length} audio` : ''}${i.subtitles ? ` · ${i.subtitles} subs` : ''}` : (j.status === 'probing' ? 'Reading media info…' : '');
   const st = j.stats || {};
@@ -218,15 +220,16 @@ function updateActionBar() {
 }
 
 function bindQueue() {
-  $('btnAddFiles').addEventListener('click', async () => { for (const j of await window.forge.openFiles()) state.jobs.set(j.id, j); renderQueue(); });
-  $('btnAddFolder').addEventListener('click', async () => { for (const j of await window.forge.openFolder()) state.jobs.set(j.id, j); renderQueue(); });
+  $('btnAddFiles').addEventListener('click', async () => { const js = await window.forge.openFiles(); for (const j of js) state.jobs.set(j.id, j); renderQueue(); if (js[0]) selectPreview(js[0].id); });
+  $('btnAddFolder').addEventListener('click', async () => { const js = await window.forge.openFolder(); for (const j of js) state.jobs.set(j.id, j); renderQueue(); if (js[0]) selectPreview(js[0].id); });
   $('btnClear').addEventListener('click', () => window.forge.clearFinished());
   $('queueList').addEventListener('click', async (e) => {
-    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const b = e.target.closest('button[data-act]');
+    if (!b) { const row = e.target.closest('.job'); if (row) selectPreview(Number(row.dataset.id)); return; }
     const id = Number(b.closest('.job').dataset.id); const j = state.jobs.get(id);
     switch (b.dataset.act) {
       case 'cancel': return window.forge.cancelJob(id);
-      case 'remove': return window.forge.removeJob(id);
+      case 'remove': if (state.previewId === id) closePreview(); return window.forge.removeJob(id);
       case 'play': return window.forge.openPath(j.output);
       case 'folder': return window.forge.showInFolder(j.output);
       case 'log': $('logTitle').textContent = j.name; $('logBody').textContent = (j.log || []).join('\n'); $('logModal').classList.remove('hidden'); return;
@@ -244,10 +247,114 @@ function bindQueue() {
   dz.addEventListener('drop', async (e) => {
     e.preventDefault(); depth = 0; dz.classList.remove('dragover');
     const paths = [...e.dataTransfer.files].map((f) => window.forge.pathForFile(f)).filter(Boolean);
-    if (paths.length) { for (const j of await window.forge.addPaths(paths)) state.jobs.set(j.id, j); renderQueue(); }
+    if (paths.length) { const js = await window.forge.addPaths(paths); for (const j of js) state.jobs.set(j.id, j); renderQueue(); if (js[0]) selectPreview(js[0].id); }
   });
   document.addEventListener('dragover', (e) => e.preventDefault());
   document.addEventListener('drop', (e) => e.preventDefault());
+}
+
+
+// ---------- preview ----------
+state.previewId = null; state.previewPos = 0; state.previewSeq = 0;
+const STRIP_COUNT = 10;
+const RES_H = { source: null, 2160: 2160, 1440: 1440, 1080: 1080, 720: 720, 576: 576, 480: 480, 360: 360 };
+
+function previewDuration() { const j = state.jobs.get(state.previewId); return j && j.info ? j.info.duration : 0; }
+
+async function selectPreview(id, force = false) {
+  const j = state.jobs.get(id); if (!j) return;
+  if (state.previewId === id && !force) return;
+  const prev = state.previewId; state.previewId = id;
+  if (prev != null) { const pe = document.querySelector(`.job[data-id="${prev}"]`); if (pe) pe.classList.remove('selected'); }
+  const el = document.querySelector(`.job[data-id="${id}"]`); if (el) el.classList.add('selected');
+  const box = $('preview'); box.classList.remove('hidden');
+  $('previewBadge').textContent = ''; $('previewStrip').innerHTML = '';
+  if (!j.info) { $('previewImg').removeAttribute('src'); $('previewOverlay').textContent = 'Reading media info…'; $('previewInfo').innerHTML = ''; return; }
+  $('previewOverlay').textContent = '';
+  const dur = j.info.duration || 0;
+  state.previewPos = Math.min(dur * 0.1, 5); // skip black intros
+  $('previewScrub').value = dur ? Math.round(state.previewPos / dur * 1000) : 0;
+  renderPreviewInfo();
+  await showFrame(state.previewPos);
+  buildStrip(j);
+}
+
+function closePreview() {
+  const prev = state.previewId; state.previewId = null; state.previewSeq++;
+  if (prev != null) { const pe = document.querySelector(`.job[data-id="${prev}"]`); if (pe) pe.classList.remove('selected'); }
+  $('preview').classList.add('hidden'); $('previewImg').removeAttribute('src'); $('previewStrip').innerHTML = '';
+}
+
+let frameTimer = null;
+function scheduleFrame(seconds) {
+  state.previewPos = seconds;
+  const dur = previewDuration();
+  $('previewTime').textContent = `${fmtTime(seconds)} / ${fmtTime(dur)}`;
+  clearTimeout(frameTimer); frameTimer = setTimeout(() => showFrame(seconds), 120);
+}
+
+async function showFrame(seconds) {
+  const id = state.previewId; if (id == null) return;
+  const seq = ++state.previewSeq;
+  const img = $('previewImg'); img.classList.add('loading');
+  const dur = previewDuration();
+  $('previewTime').textContent = `${fmtTime(seconds)} / ${fmtTime(dur)}`;
+  try {
+    const w = Math.min(960, Math.round($('previewStage').clientWidth * (window.devicePixelRatio || 1)));
+    const r = await window.forge.previewFrame(id, seconds, w);
+    if (seq !== state.previewSeq || state.previewId !== id) return;
+    img.src = r.dataUrl; $('previewOverlay').textContent = '';
+    const j = state.jobs.get(id);
+    $('previewBadge').textContent = `${j.info.video.width}×${j.info.video.height} · ${fmtTime(r.seconds)}`;
+    for (const b of $('previewStrip').children) b.classList.toggle('on', Math.abs(Number(b.dataset.t) - seconds) <= dur / STRIP_COUNT / 2);
+  } catch (e) {
+    if (seq === state.previewSeq) { $('previewOverlay').textContent = 'Preview unavailable: ' + (e.message || e); }
+  } finally { if (seq === state.previewSeq) img.classList.remove('loading'); }
+}
+
+async function buildStrip(j) {
+  const strip = $('previewStrip'); strip.innerHTML = '';
+  const dur = j.info.duration || 0; if (!dur) return;
+  const seq = state.previewSeq;
+  const times = Array.from({ length: STRIP_COUNT }, (_, i) => dur * (i + 0.5) / STRIP_COUNT);
+  for (const t of times) { const b = document.createElement('button'); b.dataset.t = t; b.title = fmtTime(t); b.addEventListener('click', () => { $('previewScrub').value = Math.round(t / dur * 1000); showFrame(t); state.previewPos = t; }); strip.appendChild(b); }
+  for (const b of [...strip.children]) {
+    if (state.previewId !== j.id || seq > state.previewSeq) return; // selection changed
+    try { const r = await window.forge.previewFrame(j.id, Number(b.dataset.t), 240); if (state.previewId === j.id) b.style.backgroundImage = `url(${r.dataUrl})`; } catch (_) {}
+  }
+}
+
+function renderPreviewInfo() {
+  const j = state.jobs.get(state.previewId); const box = $('previewInfo');
+  if (!j || !j.info) { if (box) box.innerHTML = ''; return; }
+  const s = state.settings, v = j.info.video;
+  let outW = v.width, outH = v.height;
+  const cap = RES_H[s.resolution];
+  if (s.videoCodec !== 'copy' && cap && v.height > cap) { outH = cap; outW = Math.round(v.width * cap / v.height / 2) * 2; }
+  const outFps = s.videoCodec === 'copy' || s.fps === 'source' ? v.fps : Number(s.fps);
+  const vcodec = s.videoCodec === 'copy' ? (v.codec || '').toUpperCase() : { h264: 'H.264', hevc: 'H.265', av1: 'AV1', vp9: 'VP9', mpeg2: 'MPEG-2' }[s.videoCodec];
+  const a = j.info.audio[0];
+  const acodec = !a ? 'no audio' : s.audioCodec === 'none' ? 'no audio' : s.audioCodec === 'copy' ? (a.codec || '').toUpperCase() : s.audioCodec.toUpperCase();
+  box.innerHTML = `
+    <span><b>${esc(j.name)}</b></span>
+    <span>${v.width}×${v.height} ${(v.codec || '').toUpperCase()} ${v.fps} fps <span class="arrow">→</span> <b>${outW}×${outH} ${esc(vcodec)} ${outFps} fps</b></span>
+    <span>${a ? `${(a.codec || '').toUpperCase()}${a.channels ? ' ' + a.channels + 'ch' : ''}` : 'no audio'} <span class="arrow">→</span> <b>${esc(acodec)}</b></span>
+    <span>${esc(j.info.formatName || '')} <span class="arrow">→</span> <b>${s.container.toUpperCase()}</b></span>`;
+}
+
+function bindPreview() {
+  const scrub = $('previewScrub');
+  scrub.addEventListener('input', () => { const dur = previewDuration(); scheduleFrame(dur * Number(scrub.value) / 1000); });
+  const step = (d) => { const dur = previewDuration(); const t = Math.max(0, Math.min(dur, state.previewPos + d)); scrub.value = dur ? Math.round(t / dur * 1000) : 0; state.previewPos = t; showFrame(t); };
+  $('previewPrev').addEventListener('click', () => step(-10));
+  $('previewNext').addEventListener('click', () => step(10));
+  $('previewClose').addEventListener('click', closePreview);
+  $('previewStage').addEventListener('wheel', (e) => { e.preventDefault(); step(e.deltaY > 0 ? 5 : -5); }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if (state.previewId == null || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+    if (e.key === 'ArrowLeft') step(e.shiftKey ? -60 : -5); else if (e.key === 'ArrowRight') step(e.shiftKey ? 60 : 5);
+  });
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (state.previewId != null) showFrame(state.previewPos); }, 250); });
 }
 
 // ---------- modals ----------
@@ -265,10 +372,10 @@ function bindModals() {
   const init = await window.forge.init();
   state.settings = init.settings; state.containers = init.containers; state.hardware = init.hardware; state.cpuCount = init.cpuCount;
   for (const j of init.jobs) state.jobs.set(j.id, j);
-  bindSettings(); bindQueue(); bindModals();
+  bindSettings(); bindQueue(); bindModals(); bindPreview();
   applySettingsToUI(); renderQueue(); renderHardwareChip();
-  window.forge.onJobUpdate((j) => { state.jobs.set(j.id, j); jobEl(j); $('emptyState').classList.add('hidden'); $('queueCount').textContent = state.jobs.size; updateActionBar(); });
-  window.forge.onJobRemoved((id) => { state.jobs.delete(id); const el = document.querySelector(`.job[data-id="${id}"]`); if (el) el.remove(); renderQueue(); });
+  window.forge.onJobUpdate((j) => { const wasReady = !!(state.jobs.get(j.id) || {}).info; state.jobs.set(j.id, j); jobEl(j); if (state.previewId === j.id && !wasReady && j.info) selectPreview(j.id, true); $('emptyState').classList.add('hidden'); $('queueCount').textContent = state.jobs.size; updateActionBar(); });
+  window.forge.onJobRemoved((id) => { if (state.previewId === id) closePreview(); state.jobs.delete(id); const el = document.querySelector(`.job[data-id="${id}"]`); if (el) el.remove(); renderQueue(); });
   window.forge.onQueueIdle(() => { state.running = false; updateActionBar(); });
   window.forge.onHardwareProgress((msg) => { if (!state.hardware) $('hwText').textContent = msg; });
   if (!state.hardware) detectHardware();

@@ -39,6 +39,7 @@ Everything happens on your computer. Media Forge never uploads your videos, neve
 Media Forge includes FFmpeg (GPL). Source code and license details are available from the app's homepage.
 
 ## What's new in this version (≤ 1,500)
+• Preview pane: click any queued file to see a frame from it, scrub through the video, jump via thumbnails, and see the source → output format at a glance
 • First Microsoft Store release
 • Choose a destination folder, or save next to each source file
 • Remove all metadata from converted files
