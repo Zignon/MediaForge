@@ -39,12 +39,22 @@ Everything happens on your computer. Media Forge never uploads your videos, neve
 Media Forge includes FFmpeg (GPL). Source code and license details are available from the app's homepage.
 
 ## What's new in this version (≤ 1,500)
-• Audio track selection: open a file's Audio tab to choose which source tracks to keep, add several output tracks (e.g. AAC stereo plus AC-3 5.1 passthrough), and set codec, bitrate and mixdown per track. Defaults for all files live in the Output panel (first track or all tracks, codec, bitrate, mixdown).
-• Preview pane: click any queued file to see a frame from it, scrub through the video, jump via thumbnails, and see the source → output format at a glance
-• First Microsoft Store release
-• Choose a destination folder, or save next to each source file
-• Remove all metadata from converted files
-• GPU encoder detection for NVIDIA, Intel and AMD
+Media Forge 2.0 — the big one:
+• Subtitles tab: keep, drop, set default/forced, burn a track into the picture, or import an external .srt/.ass
+• Trim: convert only a time range or a chapter; set in/out points from the preview scrubber (I / O keys)
+• Filters: auto black-bar detection and manual crop, deinterlace (auto for interlaced sources), denoise, rotate and flip
+• HDR: preserve HDR10/HLG in 10-bit HEVC/AV1, or tone-map to SDR; H.264 sources are tone-mapped automatically
+• Live preview: encode 5 seconds with the current settings and compare source vs. encoded side by side, with a projected output size
+• Output size estimate for every file as you change settings
+• Save, export and import your own presets
+• "This file only" mode: override any setting for a single file in a mixed queue
+• Pause / resume, low-priority encoding, two-pass bitrate mode, GPU B-frame/look-ahead/AQ tuning, x264/x265 tune
+• Loudness normalization (EBU R128)
+• Watch folder: new videos dropped into a folder are converted automatically
+• After the queue: sleep, hibernate or shut down; move or recycle source files; Windows notifications
+• Queue is remembered between sessions; history with one-click re-run
+• Every output is verified after encoding
+• Light theme, keyboard shortcuts, queue reordering, retry
 
 ## Product features (up to 20 lines, ≤ 200 chars each)
 Converts MKV, MPEG, AVI, MOV, WMV, TS, WebM, FLV and more
@@ -59,6 +69,13 @@ Constant-quality and target-bitrate modes
 Resolution and frame-rate scaling
 AAC, AC-3, E-AC-3, MP3, Opus and FLAC audio
 Per-file audio track selection with mixdown (mono, stereo, 5.1, 7.1)
+Subtitle selection, burn-in and external .srt import
+Trim by time range or chapter
+Auto crop, deinterlace, denoise, rotate
+HDR preserve or tone-map to SDR
+Live side-by-side preview encode with size projection
+Custom presets, per-file overrides, pause/resume, two-pass
+Watch folder and post-queue shutdown/sleep
 Subtitle pass-through
 Remove all metadata from output files
 Save to any folder or next to the source

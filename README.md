@@ -2,6 +2,10 @@
 
 Hardware-accelerated video converter for Windows x64. Converts MPEG, MKV, AVI, MOV, WMV, TS, WebM, FLV and more to MP4, MKV, MOV, WebM, AVI or MPEG-TS using whatever your machine does best: NVIDIA NVENC, Intel Quick Sync, AMD AMF, or every CPU core with x264 / x265 / SVT-AV1 / VP9.
 
+## What it does
+
+Convert MKV, MPEG, AVI, MOV, WMV, TS, WebM, FLV and more to MP4, MKV, MOV, WebM, AVI or MPEG-TS, using NVIDIA NVENC, Intel Quick Sync, AMD AMF or every CPU core. Per-file preview, trim, crop/deinterlace/denoise/rotate filters, HDR preserve/tone-map, audio and subtitle track tables (with burn-in and external .srt), live side-by-side preview encodes with size projection, custom presets, per-file overrides, pause/resume, two-pass, loudness normalization, watch folder, post-queue power actions, queue persistence, history and output verification.
+
 ## Install
 
 Run `MediaForge-Setup-<version>-x64.exe`. The installer:

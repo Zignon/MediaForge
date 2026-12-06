@@ -16,9 +16,11 @@
         <div class="brand-sub">Hardware-accelerated video converter</div>
       </div>
     </div>
-    <div class="hw-chip" id="hwChip" title="Click for hardware details">
-      <span class="dot" id="hwDot"></span>
-      <span id="hwText">Detecting hardware…</span>
+    <div class="top-actions">
+      <div class="update-banner hidden" id="updateBanner"><span id="updateText"></span><button class="btn tiny" id="updateOpen">Download</button><button class="close" id="updateClose">✕</button></div>
+      <button class="icon-btn" id="btnHistory" title="History (Ctrl+H)">🕘</button>
+      <button class="icon-btn" id="btnTheme" title="Switch theme">☾</button>
+      <div class="hw-chip" id="hwChip" title="Click for hardware details"><span class="dot" id="hwDot"></span><span id="hwText">Detecting hardware…</span></div>
     </div>
   </header>
 
@@ -28,69 +30,163 @@
       <div class="panel-head">
         <h2>Queue <span class="count" id="queueCount">0</span></h2>
         <div class="head-actions">
-          <button class="btn ghost" id="btnAddFiles">＋ Add files</button>
-          <button class="btn ghost" id="btnAddFolder">＋ Add folder</button>
+          <button class="btn ghost" id="btnAddFiles" title="Ctrl+O">＋ Add files</button>
+          <button class="btn ghost" id="btnAddFolder" title="Ctrl+Shift+O">＋ Add folder</button>
           <button class="btn ghost" id="btnClear" title="Remove finished, failed and cancelled items">Clear finished</button>
         </div>
       </div>
+
       <div class="preview hidden" id="preview">
-        <div class="preview-stage" id="previewStage">
-          <img id="previewImg" alt="" draggable="false">
-          <div class="preview-overlay" id="previewOverlay"></div>
-          <button class="preview-close" id="previewClose" title="Close preview">✕</button>
-          <div class="preview-badge" id="previewBadge"></div>
-        </div>
         <div class="preview-tabs">
           <button class="on" data-tab="frame">Preview</button>
-          <button data-tab="audio">Audio tracks <span class="count" id="audioTabCount"></span></button>
+          <button data-tab="trim">Trim</button>
+          <button data-tab="filters">Filters</button>
+          <button data-tab="audio">Audio <span class="count" id="audioTabCount"></span></button>
+          <button data-tab="subs">Subtitles <span class="count" id="subsTabCount"></span></button>
+          <button class="preview-close-tab" id="previewClose" title="Close">✕</button>
         </div>
-        <div class="preview-strip" id="previewStrip"></div>
-        <div class="preview-controls">
-          <button class="btn ghost tiny" id="previewPrev" title="Back 10 s">⟸</button>
-          <input type="range" id="previewScrub" min="0" max="1000" value="0" step="1">
-          <button class="btn ghost tiny" id="previewNext" title="Forward 10 s">⟹</button>
-          <span class="preview-time" id="previewTime">0:00 / 0:00</span>
+
+        <!-- Preview tab -->
+        <div class="tabpane" data-pane="frame">
+          <div class="preview-stage" id="previewStage">
+            <img id="previewImg" alt="" draggable="false">
+            <div class="compare hidden" id="compare">
+              <div class="compare-half"><img id="compareSrc" alt=""><span class="compare-label">Source</span></div>
+              <div class="compare-half"><img id="compareEnc" alt=""><span class="compare-label amber">Encoded</span></div>
+            </div>
+            <div class="preview-overlay" id="previewOverlay"></div>
+            <div class="preview-badge" id="previewBadge"></div>
+            <div class="trim-marks" id="trimMarks"></div>
+          </div>
+          <div class="preview-strip" id="previewStrip"></div>
+          <div class="preview-controls">
+            <button class="btn ghost tiny" id="previewPrev" title="Back 10 s">⟸</button>
+            <input type="range" id="previewScrub" min="0" max="1000" value="0" step="1">
+            <button class="btn ghost tiny" id="previewNext" title="Forward 10 s">⟹</button>
+            <span class="preview-time" id="previewTime">0:00 / 0:00</span>
+            <button class="btn tiny" id="btnLivePreview" title="Encode a few seconds at this point with the current settings and compare">▶ Encode 5 s preview</button>
+          </div>
+          <div class="live-result hidden" id="liveResult"></div>
+          <div class="preview-info" id="previewInfo"></div>
         </div>
-        <div class="preview-info" id="previewInfo"></div>
-        <div class="audio-panel hidden" id="audioPanel">
-          <div class="audio-head">
-            <span id="audioMode" class="audio-mode"></span>
-            <div class="head-actions">
-              <button class="btn ghost tiny" id="audioAdd">＋ Add track</button>
-              <button class="btn ghost tiny" id="audioAddAll" title="One track per source track, using the defaults">Add all sources</button>
-              <button class="btn ghost tiny" id="audioReset">Use defaults</button>
+
+        <!-- Trim tab -->
+        <div class="tabpane hidden" data-pane="trim">
+          <div class="pane-body">
+            <div class="trim-row">
+              <label>Start <input type="text" class="input time" id="trimStart" placeholder="0:00"></label>
+              <button class="btn ghost tiny" id="trimSetStart" title="Use the preview position">◂ set from preview</button>
+              <label>End <input type="text" class="input time" id="trimEnd" placeholder="end"></label>
+              <button class="btn ghost tiny" id="trimSetEnd" title="Use the preview position">◂ set from preview</button>
+              <span class="trim-len" id="trimLen"></span>
+              <button class="btn ghost tiny" id="trimClear">Whole file</button>
+            </div>
+            <div class="chapters" id="chapterList"></div>
+            <div class="hint" style="margin:8px 0 0">Only the selected range is converted. Click a chapter to use it, Shift+click to extend the range to it. Trim points on the Preview tab's scrubber are shown as amber marks.</div>
+          </div>
+        </div>
+
+        <!-- Filters tab -->
+        <div class="tabpane hidden" data-pane="filters">
+          <div class="pane-body filters-grid">
+            <div class="fgroup">
+              <div class="group-title">Crop</div>
+              <div class="crop-row">
+                <button class="btn tiny" id="cropDetect">Detect black bars</button>
+                <span id="cropStatus" class="muted">Not cropped</span>
+              </div>
+              <div class="crop-fields">
+                <label>W <input type="number" class="input" id="cropW" min="16" step="2"></label>
+                <label>H <input type="number" class="input" id="cropH" min="16" step="2"></label>
+                <label>X <input type="number" class="input" id="cropX" min="0" step="2"></label>
+                <label>Y <input type="number" class="input" id="cropY" min="0" step="2"></label>
+                <button class="btn ghost tiny" id="cropClear">None</button>
+              </div>
+              <div class="hint">Cropping is per file. The Output panel's <b>Crop</b> setting must not be "Off" for it to apply.</div>
+            </div>
+            <div class="fgroup">
+              <div class="group-title">Source analysis</div>
+              <dl class="kv" id="filterFacts"></dl>
+              <div class="hint">Deinterlace, denoise, rotation, HDR and normalization are set in the Output panel (Filters and HDR sections) and can be overridden for this file with "This file only".</div>
             </div>
           </div>
-          <table class="audio-table">
-            <thead><tr><th>Source</th><th>Codec</th><th>Bitrate</th><th>Mixdown</th><th></th></tr></thead>
-            <tbody id="audioRows"></tbody>
-          </table>
-          <div class="audio-empty hidden" id="audioEmpty">No audio tracks will be included in the output.</div>
+        </div>
+
+        <!-- Audio tab -->
+        <div class="tabpane hidden" data-pane="audio">
+          <div class="audio-panel" id="audioPanel">
+            <div class="audio-head">
+              <span id="audioMode" class="audio-mode"></span>
+              <div class="head-actions">
+                <button class="btn ghost tiny" id="audioAdd">＋ Add track</button>
+                <button class="btn ghost tiny" id="audioAddAll" title="One track per source track, using the defaults">Add all sources</button>
+                <button class="btn ghost tiny" id="audioReset">Use defaults</button>
+              </div>
+            </div>
+            <table class="audio-table">
+              <thead><tr><th>Source</th><th>Codec</th><th>Bitrate</th><th>Mixdown</th><th></th></tr></thead>
+              <tbody id="audioRows"></tbody>
+            </table>
+            <div class="audio-empty hidden" id="audioEmpty">No audio tracks will be included in the output.</div>
+          </div>
+        </div>
+
+        <!-- Subtitles tab -->
+        <div class="tabpane hidden" data-pane="subs">
+          <div class="audio-panel">
+            <div class="audio-head">
+              <span id="subsMode" class="audio-mode"></span>
+              <div class="head-actions">
+                <button class="btn ghost tiny" id="subsAddExternal">＋ Import .srt / .ass</button>
+                <button class="btn ghost tiny" id="subsAddAll">Add all sources</button>
+                <button class="btn ghost tiny" id="subsReset">Use defaults</button>
+              </div>
+            </div>
+            <table class="audio-table subs-table">
+              <thead><tr><th>Track</th><th>Mode</th><th>Default</th><th>Forced</th><th></th></tr></thead>
+              <tbody id="subsRows"></tbody>
+            </table>
+            <div class="audio-empty hidden" id="subsEmpty">No subtitles will be included in the output.</div>
+            <div class="hint" id="subsHint"></div>
+          </div>
         </div>
       </div>
+
       <div class="queue-list" id="queueList">
         <div class="empty" id="emptyState">
           <div class="empty-anvil"></div>
           <p><strong>Drop video files here</strong></p>
-          <p class="muted">MKV, MPEG, AVI, MP4, MOV, WMV, TS, WebM, FLV and more</p>
+          <p class="muted">MKV, MPEG, AVI, MP4, MOV, WMV, TS, WebM, FLV and more · drop an .srt onto a selected file to attach it</p>
         </div>
       </div>
     </section>
 
     <!-- ================= SETTINGS ================= -->
     <aside class="panel settings-panel">
-      <div class="panel-head"><h2>Output</h2>
-        <select id="presetSelect" class="select small" title="Quick presets">
-          <option value="">Presets…</option>
-          <option value="mp4_h264">MP4 · H.264 · universal</option>
-          <option value="mp4_hevc">MP4 · H.265 · smaller files</option>
-          <option value="mkv_hevc">MKV · H.265 · archive</option>
-          <option value="mkv_av1">MKV · AV1 · best compression</option>
-          <option value="webm_vp9">WebM · VP9 · web</option>
-          <option value="mp4_1080">MP4 · H.264 · 1080p</option>
-          <option value="remux">Remux only (no re-encode)</option>
-        </select>
+      <div class="panel-head">
+        <h2>Output</h2>
+        <div class="scope-toggle" id="scopeToggle" title="Apply changes to every file, or only to the selected file">
+          <button data-scope="all" class="on">All files</button><button data-scope="file" id="scopeFileBtn" disabled>This file only</button>
+        </div>
       </div>
+      <div class="preset-bar">
+        <select id="presetSelect" class="select small" title="Presets">
+          <option value="">Presets…</option>
+          <optgroup label="Built-in">
+            <option value="mp4_h264">MP4 · H.264 · universal</option>
+            <option value="mp4_hevc">MP4 · H.265 · smaller files</option>
+            <option value="mkv_hevc">MKV · H.265 · archive</option>
+            <option value="mkv_av1">MKV · AV1 · best compression</option>
+            <option value="webm_vp9">WebM · VP9 · web</option>
+            <option value="mp4_1080">MP4 · H.264 · 1080p</option>
+            <option value="remux">Remux only (no re-encode)</option>
+          </optgroup>
+          <optgroup label="My presets" id="customPresetGroup"></optgroup>
+        </select>
+        <button class="btn ghost tiny" id="presetSave" title="Save the current settings as a named preset">Save…</button>
+        <button class="btn ghost tiny" id="presetMenu" title="Export, import or delete presets">⋯</button>
+      </div>
+      <div class="override-note hidden" id="overrideNote"></div>
       <div class="settings-body">
         <div class="group dest-group">
           <div class="group-title">Destination folder</div>
@@ -124,19 +220,15 @@
 
         <div class="group">
           <div class="group-title">Quality</div>
-          <div class="seg" id="speedSeg">
-            <button data-v="fast">Fast</button><button data-v="balanced" class="on">Balanced</button><button data-v="quality">Quality</button>
-          </div>
-          <div class="seg" id="qmodeSeg">
-            <button data-v="quality" class="on">Constant quality</button><button data-v="bitrate">Target bitrate</button>
-          </div>
+          <div class="seg" id="speedSeg"><button data-v="fast">Fast</button><button data-v="balanced" class="on">Balanced</button><button data-v="quality">Quality</button></div>
+          <div class="seg" id="qmodeSeg"><button data-v="quality" class="on">Constant quality</button><button data-v="bitrate">Target bitrate</button></div>
           <div id="qualityRow" class="row slider-row">
             <span>Quality <em id="qualityVal">22</em></span>
             <input type="range" id="quality" min="10" max="40" step="1">
             <div class="slider-hint"><span>Better</span><span>Smaller</span></div>
           </div>
-          <label id="bitrateRow" class="row hidden"><span>Bitrate (kbps)</span>
-            <input type="number" id="bitrateKbps" class="input" min="200" max="100000" step="100"></label>
+          <label id="bitrateRow" class="row hidden"><span>Bitrate (kbps)</span><input type="number" id="bitrateKbps" class="input" min="200" max="100000" step="100"></label>
+          <label id="twoPassRow" class="row check hidden"><input type="checkbox" id="twoPass"><span>Two-pass encoding (software encoders, better bitrate accuracy)</span></label>
           <label class="row"><span>Resolution</span>
             <select id="resolution" class="select">
               <option value="source">Same as source</option><option value="2160">4K · 2160p</option><option value="1440">1440p</option>
@@ -147,6 +239,27 @@
               <option value="source">Same as source</option><option value="23.976">23.976</option><option value="24">24</option>
               <option value="25">25</option><option value="29.97">29.97</option><option value="30">30</option><option value="50">50</option><option value="60">60</option>
             </select></label>
+        </div>
+
+        <div class="group">
+          <div class="group-title">Filters</div>
+          <label class="row"><span>Deinterlace</span>
+            <select id="deinterlace" class="select"><option value="auto">Auto (when source is interlaced)</option><option value="on">Always</option><option value="off">Off</option></select></label>
+          <label class="row"><span>Denoise</span>
+            <select id="denoise" class="select"><option value="off">Off</option><option value="light">Light</option><option value="medium">Medium</option><option value="strong">Strong</option></select></label>
+          <label class="row"><span>Rotate</span>
+            <select id="rotate" class="select"><option value="0">None</option><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">90° counter-clockwise</option></select></label>
+          <div class="row"><span>Flip</span><div class="inline-checks"><label><input type="checkbox" id="flipH"> Horizontal</label><label><input type="checkbox" id="flipV"> Vertical</label></div></div>
+          <label class="row"><span>Crop</span>
+            <select id="cropMode" class="select"><option value="off">Off</option><option value="auto">Use detected / manual crop</option></select></label>
+          <div class="hint">Detect or set the crop per file on its <b>Filters</b> tab.</div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">HDR</div>
+          <label class="row"><span>HDR sources</span>
+            <select id="hdrMode" class="select"><option value="preserve">Preserve HDR (10-bit HEVC/AV1)</option><option value="tonemap">Convert to SDR (tone-map)</option></select></label>
+          <div class="hint">H.264, VP9 and MPEG-2 can't carry HDR, so HDR sources are always tone-mapped for those codecs.</div>
         </div>
 
         <div class="group">
@@ -166,19 +279,56 @@
             </select></label>
           <label class="row" id="audioMixdownRow"><span>Mixdown</span>
             <select id="audioMixdown" class="select"><option value="auto">Auto</option><option value="source">Same as source</option><option value="mono">Mono</option><option value="stereo">Stereo</option><option value="5.1">5.1 channels</option><option value="7.1">7.1 channels</option></select></label>
-          <div class="hint" style="margin-left:0">Defaults for every file. Select a file in the queue and open its <b>Audio</b> tab to pick tracks individually.</div>
+          <label class="row check"><input type="checkbox" id="audioNormalize"><span>Normalize loudness (EBU R128, −16 LUFS)</span></label>
           <label class="row"><span>Subtitles</span>
-            <select id="subtitles" class="select"><option value="keep">Keep when supported</option><option value="drop">Drop</option></select></label>
+            <select id="subtitles" class="select"><option value="keep">Keep all (when supported)</option><option value="first">First track only</option><option value="drop">Drop</option></select></label>
           <label class="row check"><input type="checkbox" id="stripMetadata"><span>Remove all metadata (titles, tags, chapters, encoder info)</span></label>
+          <div class="hint" style="margin-left:0">Defaults for every file. Select a file and open its <b>Audio</b> / <b>Subtitles</b> tab to pick tracks individually.</div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">Advanced encoder</div>
+          <label class="row"><span>GPU B-frames</span>
+            <select id="hwBFrames" class="select"><option value="auto">Encoder default</option><option value="0">0</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <label class="row"><span>GPU look-ahead</span>
+            <select id="hwLookahead" class="select"><option value="0">Off</option><option value="16">16 frames</option><option value="32">32 frames</option><option value="48">48 frames</option></select></label>
+          <label class="row check"><input type="checkbox" id="hwAQ"><span>GPU adaptive quantization / pre-analysis</span></label>
+          <label class="row"><span>x264/x265 tune</span>
+            <select id="swTune" class="select"><option value="none">None</option><option value="film">Film</option><option value="animation">Animation</option><option value="grain">Grain</option><option value="fastdecode">Fast decode</option></select></label>
         </div>
 
         <div class="group">
           <div class="group-title">Naming &amp; performance</div>
           <label class="row"><span>Filename suffix</span><input type="text" id="suffix" class="input" placeholder="(none)"></label>
-          <label class="row"><span>Concurrent jobs</span>
-            <select id="concurrency" class="select"></select></label>
+          <label class="row"><span>Concurrent jobs</span><select id="concurrency" class="select"></select></label>
           <div class="hint" id="concurrencyHint"></div>
-          <label class="row check"><input type="checkbox" id="openFolderWhenDone"><span>Open output folder when the queue finishes</span></label>
+          <label class="row check"><input type="checkbox" id="lowPriority"><span>Run encodes at low CPU priority (keeps the PC responsive)</span></label>
+          <label class="row check"><input type="checkbox" id="verifyOutput"><span>Verify each output file after encoding</span></label>
+        </div>
+
+        <div class="group">
+          <div class="group-title">When the queue finishes</div>
+          <label class="row"><span>Then</span>
+            <select id="afterQueue" class="select"><option value="none">Do nothing</option><option value="sleep">Sleep the PC</option><option value="hibernate">Hibernate the PC</option><option value="shutdown">Shut down the PC</option></select></label>
+          <label class="row check"><input type="checkbox" id="openFolderWhenDone"><span>Open the output folder</span></label>
+          <label class="row check"><input type="checkbox" id="notify"><span>Show Windows notifications</span></label>
+          <label class="row"><span>Source files</span>
+            <select id="sourceAction" class="select"><option value="none">Leave in place</option><option value="move">Move to a folder…</option><option value="delete">Move to Recycle Bin</option></select></label>
+          <div class="row path-row hidden" id="sourceMoveRow"><span>Move to</span><div class="path"><span id="sourceMoveDir" class="path-text"></span><button class="btn ghost tiny" id="btnSourceMoveDir">Change</button></div></div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">Watch folder</div>
+          <label class="row check"><input type="checkbox" id="watchEnabled"><span>Convert new videos dropped into a folder automatically</span></label>
+          <div class="row path-row"><span>Folder</span><div class="path"><span id="watchDir" class="path-text"></span><button class="btn ghost tiny" id="btnWatchDir">Change</button></div></div>
+          <label class="row check"><input type="checkbox" id="watchAutoStart"><span>Start converting immediately</span></label>
+        </div>
+
+        <div class="group">
+          <div class="group-title">App</div>
+          <label class="row check"><input type="checkbox" id="checkUpdates"><span>Check for updates on launch</span></label>
+          <button class="btn ghost tiny" id="btnResetSettings">Reset all settings to defaults</button>
+          <div class="hint" id="versionLine"></div>
         </div>
       </div>
     </aside>
@@ -186,28 +336,48 @@
 
   <footer class="actionbar">
     <div class="status" id="statusText">Ready.</div>
+    <div class="power-pending hidden" id="powerPending"><span id="powerText"></span><button class="btn tiny" id="powerCancel">Cancel</button></div>
     <div class="action-buttons">
       <button class="btn danger hidden" id="btnStop">■ Stop</button>
-      <button class="btn primary" id="btnStart" disabled>⚒ Start forging</button>
+      <button class="btn hidden" id="btnPause">❚❚ Pause</button>
+      <button class="btn primary" id="btnStart" disabled title="Ctrl+Enter">⚒ Start forging</button>
     </div>
   </footer>
 </div>
 
 <!-- Hardware dialog -->
-<div class="modal hidden" id="hwModal">
-  <div class="modal-card">
-    <div class="modal-head"><h3>Hardware &amp; encoders</h3><button class="btn ghost tiny" id="hwRescan">Re-scan</button><button class="close" id="hwClose">✕</button></div>
-    <div class="modal-body" id="hwBody"></div>
-  </div>
-</div>
+<div class="modal hidden" id="hwModal"><div class="modal-card">
+  <div class="modal-head"><h3>Hardware &amp; encoders</h3><button class="btn ghost tiny" id="hwRescan">Re-scan</button><button class="close" id="hwClose">✕</button></div>
+  <div class="modal-body" id="hwBody"></div>
+</div></div>
 
 <!-- Log dialog -->
-<div class="modal hidden" id="logModal">
-  <div class="modal-card wide">
-    <div class="modal-head"><h3 id="logTitle">Log</h3><button class="close" id="logClose">✕</button></div>
-    <pre class="modal-body log" id="logBody"></pre>
+<div class="modal hidden" id="logModal"><div class="modal-card wide">
+  <div class="modal-head"><h3 id="logTitle">Log</h3><button class="close" id="logClose">✕</button></div>
+  <pre class="modal-body log" id="logBody"></pre>
+</div></div>
+
+<!-- History dialog -->
+<div class="modal hidden" id="historyModal"><div class="modal-card wide">
+  <div class="modal-head"><h3>History</h3><button class="btn ghost tiny" id="historyClear">Clear</button><button class="close" id="historyClose">✕</button></div>
+  <div class="modal-body" id="historyBody"></div>
+</div></div>
+
+<!-- Preset name dialog -->
+<div class="modal hidden" id="presetModal"><div class="modal-card narrow">
+  <div class="modal-head"><h3 id="presetModalTitle">Save preset</h3><button class="close" id="presetClose">✕</button></div>
+  <div class="modal-body">
+    <div id="presetSaveForm">
+      <label class="row" style="grid-template-columns:70px 1fr"><span>Name</span><input type="text" class="input" id="presetName" placeholder="e.g. 1080p HEVC + AC-3 passthrough"></label>
+      <div class="hint" style="margin:6px 0 10px">Saves format, quality, filters, HDR, audio/subtitle defaults and advanced encoder options. Destination and automation settings are not included.</div>
+      <div class="head-actions" style="justify-content:flex-end"><button class="btn primary small" id="presetConfirm">Save</button></div>
+    </div>
+    <div id="presetManage" class="hidden">
+      <div class="head-actions" style="margin-bottom:10px"><button class="btn ghost tiny" id="presetExport">Export all…</button><button class="btn ghost tiny" id="presetImport">Import…</button></div>
+      <div id="presetList"></div>
+    </div>
   </div>
-</div>
+</div></div>
 
 <script src="app.js"></script>
 </body>
