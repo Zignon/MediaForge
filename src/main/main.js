@@ -13,7 +13,7 @@ const VIDEO_EXT = ['mkv', 'mp4', 'avi', 'mpg', 'mpeg', 'mov', 'wmv', 'ts', 'm2ts
 const DEFAULT_SETTINGS = {
   container: 'mp4', videoCodec: 'h264', encoder: 'auto', hwDecode: true, speed: 'balanced',
   qualityMode: 'quality', quality: 22, bitrateKbps: 6000, resolution: 'source', fps: 'source',
-  audioCodec: 'aac', audioBitrate: 192, subtitles: 'keep', outputMode: 'custom', outputDir: '', suffix: '', stripMetadata: true,
+  audioCodec: 'aac', audioBitrate: 160, audioMixdown: 'auto', audioSelection: 'first', subtitles: 'keep', outputMode: 'custom', outputDir: '', suffix: '', stripMetadata: true,
   concurrency: 1, openFolderWhenDone: false,
 };
 
@@ -86,6 +86,7 @@ ipcMain.handle('dialog:outputDir', async () => {
   settings.outputDir = r.filePaths[0]; saveSettings(); return settings.outputDir;
 });
 ipcMain.handle('queue:addPaths', async (_e, paths) => (await queue.add(collectFiles(paths))).map(jobView));
+ipcMain.handle('queue:setAudio', (_e, { id, tracks }) => { const j = queue.setAudioTracks(id, tracks); return j ? jobView(j) : null; });
 ipcMain.handle('queue:remove', (_e, id) => { const j = queue.jobs.get(id); if (j) preview.forget(j.input); queue.remove(id); });
 ipcMain.handle('preview:frame', async (_e, { id, seconds, maxWidth }) => {
   const j = queue.jobs.get(id);

@@ -1,7 +1,7 @@
 {
   "name": "media-forge",
   "productName": "Media Forge",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Hardware-accelerated video converter for Windows",
   "author": "Media Forge",
   "license": "MIT",

@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('forge', {
   addPaths: (paths) => ipcRenderer.invoke('queue:addPaths', paths),
   pathForFile: (file) => webUtils.getPathForFile(file),
   previewFrame: (id, seconds, maxWidth) => ipcRenderer.invoke('preview:frame', { id, seconds, maxWidth }),
+  setAudioTracks: (id, tracks) => ipcRenderer.invoke('queue:setAudio', { id, tracks }),
   removeJob: (id) => ipcRenderer.invoke('queue:remove', id),
   cancelJob: (id) => ipcRenderer.invoke('queue:cancel', id),
   clearFinished: () => ipcRenderer.invoke('queue:clearFinished'),

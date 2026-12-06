@@ -61,13 +61,65 @@ function bitrateArgs(encoderId, kbps) {
 }
 
 const AUDIO = {
-  aac:  { codec: 'aac', bitrate: true },
-  ac3:  { codec: 'ac3', bitrate: true },
-  eac3: { codec: 'eac3', bitrate: true },
-  mp3:  { codec: 'libmp3lame', bitrate: true },
-  opus: { codec: 'libopus', bitrate: true },
-  flac: { codec: 'flac', bitrate: false },
+  aac:  { codec: 'aac', bitrate: true, maxCh: 8 },
+  ac3:  { codec: 'ac3', bitrate: true, maxCh: 6 },
+  eac3: { codec: 'eac3', bitrate: true, maxCh: 6 },
+  mp3:  { codec: 'libmp3lame', bitrate: true, maxCh: 2 },
+  opus: { codec: 'libopus', bitrate: true, maxCh: 8 },
+  flac: { codec: 'flac', bitrate: false, maxCh: 8 },
 };
+const MIXDOWN_CH = { mono: 1, stereo: 2, '5.1': 6, '7.1': 8 };
+
+// Sensible default bitrate (kbps) for a codec at a channel count, HandBrake-style.
+function defaultAudioBitrate(codec, channels) {
+  const c = Math.max(1, channels || 2);
+  switch (codec) {
+    case 'aac': return c <= 1 ? 96 : c <= 2 ? 160 : c <= 6 ? 384 : 512;
+    case 'opus': return c <= 1 ? 64 : c <= 2 ? 128 : c <= 6 ? 320 : 450;
+    case 'mp3': return c <= 1 ? 128 : 192;
+    case 'ac3': return c <= 2 ? 192 : 640;
+    case 'eac3': return c <= 2 ? 224 : 768;
+    default: return 0;
+  }
+}
+
+/**
+ * Turn a job's audio settings into a concrete list of output tracks.
+ * job.audioTracks (per-file override) wins; otherwise the global defaults
+ * (audioSelection, audioCodec, audioBitrate, audioMixdown) are applied to
+ * the source's audio streams. Returns [] for "no audio".
+ */
+function resolveAudioTracks(job, probe) {
+  const sources = (probe.streams || []).filter((s) => s.codec_type === 'audio');
+  if (!sources.length) return [];
+  let tracks;
+  if (Array.isArray(job.audioTracks)) {
+    tracks = job.audioTracks.filter((t) => t && sources[t.source]);
+  } else {
+    if (job.audioCodec === 'none') return [];
+    const picked = job.audioSelection === 'all' ? sources.map((_, i) => i) : [0];
+    tracks = picked.map((i) => ({ source: i, codec: job.audioCodec || 'aac', bitrate: job.audioBitrate || 0, mixdown: job.audioMixdown || 'auto' }));
+  }
+  const container = CONTAINERS[job.container];
+  return tracks.map((t) => {
+    const src = sources[t.source];
+    const srcCh = Number(src.channels) || 2;
+    let codec = t.codec;
+    if (!container.audio.includes(codec)) codec = container.audio.find((c) => c !== 'none' && c !== 'copy') || 'aac';
+    let channels = null; // null = keep source
+    if (codec !== 'copy') {
+      const spec = AUDIO[codec];
+      let mix = t.mixdown || 'auto';
+      if (mix === 'auto') mix = ['aac', 'opus', 'mp3'].includes(codec) ? 'stereo' : 'source';
+      const want = mix === 'source' ? srcCh : (MIXDOWN_CH[mix] || srcCh);
+      channels = Math.min(want, srcCh, spec.maxCh);
+      if (channels === srcCh && channels <= spec.maxCh) channels = mix === 'source' ? null : channels;
+    }
+    const outCh = channels || Math.min(srcCh, codec === 'copy' ? srcCh : AUDIO[codec].maxCh);
+    const bitrate = codec === 'copy' || codec === 'flac' ? 0 : (Number(t.bitrate) || defaultAudioBitrate(codec, outCh));
+    return { source: t.source, codec, channels, outChannels: outCh, bitrate, lang: src.tags && src.tags.language, srcCodec: src.codec_name };
+  });
+}
 
 function outputPath(job) {
   const ext = CONTAINERS[job.container].ext;
@@ -101,8 +153,8 @@ function buildArgs(job, probe, opts = {}) {
 
   // ---- stream mapping ----
   args.push('-map', '0:v:0');
-  const hasAudio = (probe.streams || []).some((s) => s.codec_type === 'audio');
-  if (hasAudio && job.audioCodec !== 'none') args.push('-map', '0:a?');
+  const audioTracks = resolveAudioTracks(job, probe);
+  for (const t of audioTracks) args.push('-map', `0:a:${t.source}`);
   const TEXT_SUBS = ['subrip', 'srt', 'ass', 'ssa', 'mov_text', 'webvtt', 'text'];
   const subs = (probe.streams || []).filter((s) => s.codec_type === 'subtitle');
   if (subs.length && job.subtitles === 'keep' && container.subs) {
@@ -146,18 +198,17 @@ function buildArgs(job, probe, opts = {}) {
     if (fam === 'libx265') args.push('-x265-params', 'log-level=error');
   }
 
-  // ---- audio ----
-  if (hasAudio && job.audioCodec !== 'none') {
-    if (job.audioCodec === 'copy') args.push('-c:a', 'copy');
-    else {
-      const a = AUDIO[job.audioCodec];
-      args.push('-c:a', a.codec);
-      if (a.bitrate && job.audioBitrate) args.push('-b:a', `${job.audioBitrate}k`);
-      if (job.audioCodec === 'opus' || job.audioCodec === 'aac') args.push('-ac', '2');
-    }
-  } else if (!hasAudio || job.audioCodec === 'none') {
-    args.push('-an');
-  }
+  // ---- audio (one -c:a:N / -b:a:N / -ac:N group per output track) ----
+  if (!audioTracks.length) args.push('-an');
+  audioTracks.forEach((t, i) => {
+    if (t.codec === 'copy') { args.push(`-c:a:${i}`, 'copy'); return; }
+    const a = AUDIO[t.codec];
+    args.push(`-c:a:${i}`, a.codec);
+    if (a.bitrate && t.bitrate) args.push(`-b:a:${i}`, `${t.bitrate}k`);
+    if (t.channels) args.push(`-ac:a:${i}`, String(t.channels));
+    if (t.codec === 'opus' && t.channels && t.channels > 2) args.push(`-mapping_family:a:${i}`, '1');
+    if (job.stripMetadata === false && t.lang) args.push(`-metadata:s:a:${i}`, `language=${t.lang}`);
+  });
 
   // ---- container specifics ----
   if (job.container === 'mp4' || job.container === 'mov') args.push('-movflags', '+faststart');
@@ -168,4 +219,4 @@ function buildArgs(job, probe, opts = {}) {
   return args;
 }
 
-module.exports = { buildArgs, outputPath, CONTAINERS, RESOLUTIONS, encoderFamily };
+module.exports = { buildArgs, outputPath, resolveAudioTracks, defaultAudioBitrate, CONTAINERS, RESOLUTIONS, MIXDOWN_CH, encoderFamily };

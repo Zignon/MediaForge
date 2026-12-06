@@ -39,6 +39,7 @@ Everything happens on your computer. Media Forge never uploads your videos, neve
 Media Forge includes FFmpeg (GPL). Source code and license details are available from the app's homepage.
 
 ## What's new in this version (≤ 1,500)
+• Audio track selection: open a file's Audio tab to choose which source tracks to keep, add several output tracks (e.g. AAC stereo plus AC-3 5.1 passthrough), and set codec, bitrate and mixdown per track. Defaults for all files live in the Output panel (first track or all tracks, codec, bitrate, mixdown).
 • Preview pane: click any queued file to see a frame from it, scrub through the video, jump via thumbnails, and see the source → output format at a glance
 • First Microsoft Store release
 • Choose a destination folder, or save next to each source file
@@ -57,6 +58,7 @@ One-click presets
 Constant-quality and target-bitrate modes
 Resolution and frame-rate scaling
 AAC, AC-3, E-AC-3, MP3, Opus and FLAC audio
+Per-file audio track selection with mixdown (mono, stereo, 5.1, 7.1)
 Subtitle pass-through
 Remove all metadata from output files
 Save to any folder or next to the source

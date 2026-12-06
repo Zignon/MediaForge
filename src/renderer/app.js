@@ -10,7 +10,7 @@ const ENCODER_ORDER = {
   mpeg2: ['mpeg2_qsv', 'mpeg2video'],
 };
 const PRESETS = {
-  mp4_h264: { container: 'mp4', videoCodec: 'h264', encoder: 'auto', qualityMode: 'quality', quality: 22, resolution: 'source', audioCodec: 'aac', audioBitrate: 192, speed: 'balanced' },
+  mp4_h264: { container: 'mp4', videoCodec: 'h264', encoder: 'auto', qualityMode: 'quality', quality: 22, resolution: 'source', audioCodec: 'aac', audioBitrate: 0, audioMixdown: 'auto', speed: 'balanced' },
   mp4_hevc: { container: 'mp4', videoCodec: 'hevc', encoder: 'auto', qualityMode: 'quality', quality: 24, resolution: 'source', audioCodec: 'aac', audioBitrate: 160, speed: 'balanced' },
   mkv_hevc: { container: 'mkv', videoCodec: 'hevc', encoder: 'auto', qualityMode: 'quality', quality: 20, resolution: 'source', audioCodec: 'copy', subtitles: 'keep', speed: 'quality' },
   mkv_av1: { container: 'mkv', videoCodec: 'av1', encoder: 'auto', qualityMode: 'quality', quality: 26, resolution: 'source', audioCodec: 'opus', audioBitrate: 128, speed: 'balanced' },
@@ -25,7 +25,7 @@ const fmtTime = (s) => { if (s == null || !isFinite(s)) return '—'; s = Math.r
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings UI ----------
-const FIELDS = ['container', 'videoCodec', 'encoder', 'hwDecode', 'quality', 'bitrateKbps', 'resolution', 'fps', 'audioCodec', 'audioBitrate', 'subtitles', 'stripMetadata', 'suffix', 'concurrency', 'openFolderWhenDone'];
+const FIELDS = ['container', 'videoCodec', 'encoder', 'hwDecode', 'quality', 'bitrateKbps', 'resolution', 'fps', 'audioSelection', 'audioCodec', 'audioBitrate', 'audioMixdown', 'subtitles', 'stripMetadata', 'suffix', 'concurrency', 'openFolderWhenDone'];
 
 function applySettingsToUI() {
   const s = state.settings;
@@ -40,6 +40,8 @@ function applySettingsToUI() {
   $('qualityRow').classList.toggle('hidden', s.qualityMode === 'bitrate');
   $('bitrateRow').classList.toggle('hidden', s.qualityMode !== 'bitrate');
   $('audioBitrateRow').classList.toggle('hidden', ['copy', 'none', 'flac'].includes(s.audioCodec));
+  $('audioMixdownRow').classList.toggle('hidden', ['copy', 'none'].includes(s.audioCodec));
+  $('audioSelection').disabled = s.audioCodec === 'none';
   constrainOptions();
   rebuildEncoderList();
   renderConcurrency();
@@ -119,7 +121,7 @@ function bindSettings() {
       if (f === 'quality') $('qualityVal').textContent = v;
       await window.forge.updateSettings({ [f]: v });
       if (['container', 'videoCodec', 'encoder', 'audioCodec'].includes(f)) applySettingsToUI();
-      renderPreviewInfo();
+      renderPreviewInfo(); renderAudioPanel();
     });
   }
   const seg = (id, key) => { for (const b of $(id).children) b.addEventListener('click', async () => { state.settings[key] = b.dataset.v; await window.forge.updateSettings({ [key]: b.dataset.v }); applySettingsToUI(); }); };
@@ -132,7 +134,7 @@ function bindSettings() {
   }
   $('presetSelect').addEventListener('change', async (e) => {
     const p = PRESETS[e.target.value]; e.target.value = ''; if (!p) return;
-    Object.assign(state.settings, p); await window.forge.updateSettings(p); applySettingsToUI(); renderPreviewInfo();
+    Object.assign(state.settings, p); await window.forge.updateSettings(p); applySettingsToUI(); renderPreviewInfo(); renderAudioPanel();
   });
 }
 
@@ -176,7 +178,7 @@ function jobEl(j) {
   if (!el) { el = document.createElement('div'); el.className = 'job'; el.dataset.id = j.id; $('queueList').appendChild(el); }
   el.className = `job ${j.status}${state.previewId === j.id ? ' selected' : ''}`;
   const i = j.info;
-  const meta = i ? `${i.video.width}×${i.video.height} · ${(i.video.codec || '').toUpperCase()} · ${i.video.fps} fps · ${fmtTime(i.duration)} · ${fmtBytes(i.size)}${i.audio.length ? ` · ${i.audio.length} audio` : ''}${i.subtitles ? ` · ${i.subtitles} subs` : ''}` : (j.status === 'probing' ? 'Reading media info…' : '');
+  const meta = i ? `${i.video.width}×${i.video.height} · ${(i.video.codec || '').toUpperCase()} · ${i.video.fps} fps · ${fmtTime(i.duration)} · ${fmtBytes(i.size)}${i.audio.length ? ` · ${i.audio.length} audio` : ''}${Array.isArray(j.audioTracks) ? ` · ${j.audioTracks.length} custom audio out` : ''}${i.subtitles ? ` · ${i.subtitles} subs` : ''}` : (j.status === 'probing' ? 'Reading media info…' : '');
   const st = j.stats || {};
   let stats = '';
   if (j.status === 'running') stats = `<div class="job-stats"><span>${st.fps ? `<b>${st.fps.toFixed(0)}</b> fps` : ''}</span><span>${st.speed ? `<b>${st.speed.toFixed(2)}×</b> realtime` : ''}</span><span>Output <b>${fmtBytes(st.size)}</b></span><span>Elapsed <b>${fmtTime(st.elapsed)}</b></span><span>ETA <b>${fmtTime(st.eta)}</b></span></div>`;
@@ -269,12 +271,12 @@ async function selectPreview(id, force = false) {
   const el = document.querySelector(`.job[data-id="${id}"]`); if (el) el.classList.add('selected');
   const box = $('preview'); box.classList.remove('hidden');
   $('previewBadge').textContent = ''; $('previewStrip').innerHTML = '';
-  if (!j.info) { $('previewImg').removeAttribute('src'); $('previewOverlay').textContent = 'Reading media info…'; $('previewInfo').innerHTML = ''; return; }
+  if (!j.info) { $('previewImg').removeAttribute('src'); $('previewOverlay').textContent = 'Reading media info…'; $('previewInfo').innerHTML = ''; $('audioRows').innerHTML = ''; return; }
   $('previewOverlay').textContent = '';
   const dur = j.info.duration || 0;
   state.previewPos = Math.min(dur * 0.1, 5); // skip black intros
   $('previewScrub').value = dur ? Math.round(state.previewPos / dur * 1000) : 0;
-  renderPreviewInfo();
+  renderPreviewInfo(); renderAudioPanel();
   await showFrame(state.previewPos);
   buildStrip(j);
 }
@@ -334,7 +336,8 @@ function renderPreviewInfo() {
   const outFps = s.videoCodec === 'copy' || s.fps === 'source' ? v.fps : Number(s.fps);
   const vcodec = s.videoCodec === 'copy' ? (v.codec || '').toUpperCase() : { h264: 'H.264', hevc: 'H.265', av1: 'AV1', vp9: 'VP9', mpeg2: 'MPEG-2' }[s.videoCodec];
   const a = j.info.audio[0];
-  const acodec = !a ? 'no audio' : s.audioCodec === 'none' ? 'no audio' : s.audioCodec === 'copy' ? (a.codec || '').toUpperCase() : s.audioCodec.toUpperCase();
+  const plan = audioPlan(j);
+  const acodec = !plan.length ? 'no audio' : plan.map((t) => `${t.codec === 'copy' ? (j.info.audio[t.source].codec || '').toUpperCase() : t.codec.toUpperCase()} ${chLabel(t.outCh)}`).join(' + ');
   box.innerHTML = `
     <span><b>${esc(j.name)}</b></span>
     <span>${v.width}×${v.height} ${(v.codec || '').toUpperCase()} ${v.fps} fps <span class="arrow">→</span> <b>${outW}×${outH} ${esc(vcodec)} ${outFps} fps</b></span>
@@ -357,6 +360,138 @@ function bindPreview() {
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (state.previewId != null) showFrame(state.previewPos); }, 250); });
 }
 
+
+// ---------- audio tracks ----------
+const AUDIO_CODECS = [['aac', 'AAC'], ['ac3', 'AC-3 (Dolby)'], ['eac3', 'E-AC-3'], ['mp3', 'MP3'], ['opus', 'Opus'], ['flac', 'FLAC'], ['copy', 'Passthrough (copy)']];
+const MIXDOWNS = [['auto', 'Auto'], ['source', 'Same as source'], ['mono', 'Mono'], ['stereo', 'Stereo'], ['5.1', '5.1 channels'], ['7.1', '7.1 channels']];
+const BITRATES = [0, 64, 96, 128, 160, 192, 224, 256, 320, 384, 448, 512, 640, 768];
+const CODEC_MAX_CH = { aac: 8, ac3: 6, eac3: 6, mp3: 2, opus: 8, flac: 8 };
+const MIX_CH = { mono: 1, stereo: 2, '5.1': 6, '7.1': 8 };
+const chLabel = (n) => n === 1 ? 'mono' : n === 2 ? 'stereo' : n === 6 ? '5.1' : n === 8 ? '7.1' : `${n} ch`;
+const LANG = { eng: 'English', spa: 'Spanish', fre: 'French', fra: 'French', ger: 'German', deu: 'German', ita: 'Italian', por: 'Portuguese', jpn: 'Japanese', kor: 'Korean', chi: 'Chinese', zho: 'Chinese', rus: 'Russian', hin: 'Hindi', ara: 'Arabic', dut: 'Dutch', nld: 'Dutch', swe: 'Swedish', pol: 'Polish', tur: 'Turkish', und: 'Unknown' };
+const sourceLabel = (a) => `${a.index + 1} ${LANG[a.lang] || a.lang || 'Unknown'}${a.title ? ` “${a.title}”` : ''} (${(a.codec || '').toUpperCase()}, ${chLabel(a.channels || 2)}${a.bitrate ? `, ${Math.round(a.bitrate / 1000)} kbps` : ''})`;
+
+function defaultBitrate(codec, ch) {
+  const c = Math.max(1, ch || 2);
+  switch (codec) { case 'aac': return c <= 1 ? 96 : c <= 2 ? 160 : c <= 6 ? 384 : 512; case 'opus': return c <= 1 ? 64 : c <= 2 ? 128 : c <= 6 ? 320 : 450; case 'mp3': return c <= 1 ? 128 : 192; case 'ac3': return c <= 2 ? 192 : 640; case 'eac3': return c <= 2 ? 224 : 768; default: return 0; }
+}
+// Mirror of the main-process resolver, for display purposes.
+function audioPlan(j) {
+  if (!j || !j.info || !j.info.audio.length) return [];
+  const s = state.settings; const container = state.containers[s.container] || { audio: [] };
+  let tracks;
+  if (Array.isArray(j.audioTracks)) tracks = j.audioTracks.filter((t) => j.info.audio[t.source]);
+  else { if (s.audioCodec === 'none') return []; tracks = (s.audioSelection === 'all' ? j.info.audio.map((_, i) => i) : [0]).map((i) => ({ source: i, codec: s.audioCodec, bitrate: s.audioBitrate, mixdown: s.audioMixdown })); }
+  return tracks.map((t) => {
+    const src = j.info.audio[t.source]; const srcCh = src.channels || 2;
+    let codec = t.codec; if (!container.audio.includes(codec)) codec = container.audio.find((c) => c !== 'none' && c !== 'copy') || 'aac';
+    let mix = t.mixdown || 'auto'; if (mix === 'auto') mix = ['aac', 'opus', 'mp3'].includes(codec) ? 'stereo' : 'source';
+    const outCh = codec === 'copy' ? srcCh : Math.min(mix === 'source' ? srcCh : (MIX_CH[mix] || srcCh), srcCh, CODEC_MAX_CH[codec] || 8);
+    const bitrate = codec === 'copy' || codec === 'flac' ? 0 : (Number(t.bitrate) || defaultBitrate(codec, outCh));
+    return { source: t.source, codec, outCh, bitrate, mixdown: t.mixdown || 'auto', requested: t, srcCh, codecChanged: codec !== t.codec, capped: codec !== 'copy' && mix !== 'source' && (MIX_CH[mix] || srcCh) > outCh };
+  });
+}
+
+function currentTracks(j) {
+  // Editable copy: per-file override if present, else the defaults materialised.
+  if (Array.isArray(j.audioTracks)) return j.audioTracks.map((t) => ({ ...t }));
+  return audioPlan(j).map((t) => ({ source: t.source, codec: t.requested.codec, bitrate: t.requested.bitrate || 0, mixdown: t.requested.mixdown || 'auto' }));
+}
+
+async function saveTracks(j, tracks) {
+  j.audioTracks = tracks;
+  const updated = await window.forge.setAudioTracks(j.id, tracks);
+  if (updated) { state.jobs.set(updated.id, updated); jobEl(updated); }
+  renderAudioPanel(); renderPreviewInfo();
+}
+
+function renderAudioPanel() {
+  const j = state.jobs.get(state.previewId); const rows = $('audioRows'); if (!rows) return;
+  rows.innerHTML = '';
+  if (!j || !j.info) { $('audioTabCount').textContent = ''; return; }
+  const custom = Array.isArray(j.audioTracks);
+  const plan = audioPlan(j);
+  $('audioTabCount').textContent = plan.length ? String(plan.length) : '';
+  $('audioMode').innerHTML = !j.info.audio.length ? 'This file has no audio.' : custom
+    ? `<b>Custom</b> tracks for this file · ${j.info.audio.length} source track${j.info.audio.length === 1 ? '' : 's'}`
+    : `Using <b>defaults</b> (${state.settings.audioSelection === 'all' ? 'all tracks' : 'first track'} → ${state.settings.audioCodec === 'none' ? 'no audio' : state.settings.audioCodec.toUpperCase()}). Edit a row to customise this file.`;
+  $('audioEmpty').classList.toggle('hidden', plan.length > 0 || !j.info.audio.length);
+  $('audioAdd').disabled = $('audioAddAll').disabled = !j.info.audio.length;
+  $('audioReset').disabled = !custom;
+  const container = state.containers[state.settings.container] || { audio: [] };
+  const tracks = currentTracks(j);
+  const sel = (opts, val, cls = '') => `<select class="select ${cls}">${opts.map(([v, l]) => `<option value="${v}"${String(v) === String(val) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  plan.forEach((p, i) => {
+    const t = tracks[i]; const src = j.info.audio[p.source];
+    const tr = document.createElement('tr'); tr.className = 'track'; tr.dataset.i = i;
+    const codecOpts = AUDIO_CODECS.filter(([v]) => container.audio.includes(v));
+    const brOpts = BITRATES.map((b) => [b, b ? `${b} kbps` : `Auto (${defaultBitrate(p.codec, p.outCh)})`]);
+    const noBr = p.codec === 'copy' || p.codec === 'flac';
+    const mixOpts = MIXDOWNS.filter(([v]) => v === 'auto' || v === 'source' || (MIX_CH[v] <= (src.channels || 2)));
+    tr.innerHTML = `
+      <td class="src">${sel(j.info.audio.map((a) => [a.index, sourceLabel(a)]), p.source, 'f-source')}</td>
+      <td>${sel(codecOpts, p.codec, 'f-codec')}</td>
+      <td>${noBr ? '<span class="muted">—</span>' : sel(brOpts, t.bitrate || 0, 'f-bitrate')}</td>
+      <td>${p.codec === 'copy' ? `<span class="muted">${chLabel(p.srcCh)}</span>` : sel(mixOpts, t.mixdown || 'auto', 'f-mixdown')}</td>
+      <td class="rm"><button title="Remove this track">✕</button></td>`;
+    rows.appendChild(tr);
+    const notes = [];
+    if (p.codecChanged) notes.push(`${t.codec.toUpperCase()} isn't supported in ${state.settings.container.toUpperCase()} — ${p.codec.toUpperCase()} will be used.`);
+    if (p.capped) notes.push(`Source has ${chLabel(p.srcCh)}; output will be ${chLabel(p.outCh)} (no upmixing).`);
+    if (p.codec !== 'copy' && (CODEC_MAX_CH[p.codec] || 8) < p.srcCh && p.mixdown === 'source') notes.push(`${p.codec.toUpperCase()} supports at most ${chLabel(CODEC_MAX_CH[p.codec])}.`);
+    if (notes.length) { const nr = document.createElement('tr'); nr.innerHTML = `<td colspan="5" class="note">${notes.map(esc).join(' ')}</td>`; rows.appendChild(nr); }
+  });
+}
+
+function bindAudio() {
+  for (const b of document.querySelectorAll('.preview-tabs button')) b.addEventListener('click', () => showPreviewTab(b.dataset.tab));
+  $('audioRows').addEventListener('change', async (e) => {
+    const tr = e.target.closest('tr.track'); if (!tr) return;
+    const j = state.jobs.get(state.previewId); if (!j) return;
+    const tracks = currentTracks(j); const t = tracks[Number(tr.dataset.i)]; if (!t) return;
+    const el = e.target;
+    if (el.classList.contains('f-source')) { t.source = Number(el.value); }
+    else if (el.classList.contains('f-codec')) { t.codec = el.value; t.bitrate = 0; }
+    else if (el.classList.contains('f-bitrate')) { t.bitrate = Number(el.value); }
+    else if (el.classList.contains('f-mixdown')) { t.mixdown = el.value; }
+    await saveTracks(j, tracks);
+  });
+  $('audioRows').addEventListener('click', async (e) => {
+    const b = e.target.closest('.rm button'); if (!b) return;
+    const j = state.jobs.get(state.previewId); if (!j) return;
+    const tracks = currentTracks(j); tracks.splice(Number(b.closest('tr').dataset.i), 1);
+    await saveTracks(j, tracks);
+  });
+  $('audioAdd').addEventListener('click', async () => {
+    const j = state.jobs.get(state.previewId); if (!j || !j.info.audio.length) return;
+    const tracks = currentTracks(j);
+    const last = tracks[tracks.length - 1];
+    const s = state.settings;
+    // HandBrake-style: a second row for the same source defaults to a surround passthrough when the source is surround.
+    const src = j.info.audio[last ? last.source : 0];
+    const next = last && (src.channels || 2) > 2 && last.codec !== 'copy' && last.codec !== 'ac3'
+      ? { source: last.source, codec: 'ac3', bitrate: 640, mixdown: '5.1' }
+      : { source: last ? Math.min(last.source + 1, j.info.audio.length - 1) : 0, codec: s.audioCodec === 'none' ? 'aac' : s.audioCodec, bitrate: s.audioBitrate || 0, mixdown: s.audioMixdown || 'auto' };
+    tracks.push(next);
+    await saveTracks(j, tracks);
+  });
+  $('audioAddAll').addEventListener('click', async () => {
+    const j = state.jobs.get(state.previewId); if (!j) return;
+    const s = state.settings; const codec = s.audioCodec === 'none' ? 'aac' : s.audioCodec;
+    await saveTracks(j, j.info.audio.map((a) => ({ source: a.index, codec, bitrate: s.audioBitrate || 0, mixdown: s.audioMixdown || 'auto' })));
+  });
+  $('audioReset').addEventListener('click', async () => { const j = state.jobs.get(state.previewId); if (j) await saveTracks(j, null); });
+}
+
+function showPreviewTab(tab) {
+  for (const b of document.querySelectorAll('.preview-tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  const audio = tab === 'audio';
+  for (const id of ['previewStage', 'previewStrip', 'previewInfo']) $(id).classList.toggle('hidden', audio);
+  $('previewStage').parentElement.querySelector('.preview-controls').classList.toggle('hidden', audio);
+  $('audioPanel').classList.toggle('hidden', !audio);
+  if (audio) renderAudioPanel();
+}
+
 // ---------- modals ----------
 function bindModals() {
   $('hwChip').addEventListener('click', () => { renderHardwareModal(); $('hwModal').classList.remove('hidden'); });
@@ -372,9 +507,9 @@ function bindModals() {
   const init = await window.forge.init();
   state.settings = init.settings; state.containers = init.containers; state.hardware = init.hardware; state.cpuCount = init.cpuCount;
   for (const j of init.jobs) state.jobs.set(j.id, j);
-  bindSettings(); bindQueue(); bindModals(); bindPreview();
+  bindSettings(); bindQueue(); bindModals(); bindPreview(); bindAudio();
   applySettingsToUI(); renderQueue(); renderHardwareChip();
-  window.forge.onJobUpdate((j) => { const wasReady = !!(state.jobs.get(j.id) || {}).info; state.jobs.set(j.id, j); jobEl(j); if (state.previewId === j.id && !wasReady && j.info) selectPreview(j.id, true); $('emptyState').classList.add('hidden'); $('queueCount').textContent = state.jobs.size; updateActionBar(); });
+  window.forge.onJobUpdate((j) => { const wasReady = !!(state.jobs.get(j.id) || {}).info; state.jobs.set(j.id, j); jobEl(j); if (state.previewId === j.id && !wasReady && j.info) selectPreview(j.id, true); else if (state.previewId === j.id) { renderPreviewInfo(); renderAudioPanel(); } $('emptyState').classList.add('hidden'); $('queueCount').textContent = state.jobs.size; updateActionBar(); });
   window.forge.onJobRemoved((id) => { if (state.previewId === id) closePreview(); state.jobs.delete(id); const el = document.querySelector(`.job[data-id="${id}"]`); if (el) el.remove(); renderQueue(); });
   window.forge.onQueueIdle(() => { state.running = false; updateActionBar(); });
   window.forge.onHardwareProgress((msg) => { if (!state.hardware) $('hwText').textContent = msg; });

@@ -32,7 +32,9 @@ function summarize(probe) {
     size: Number(probe.format && probe.format.size) || 0,
     formatName: probe.format && probe.format.format_long_name,
     video: { codec: v.codec_name, width: v.width, height: v.height, fps: Math.round(fps * 100) / 100, pixFmt: v.pix_fmt, bitrate: Number(v.bit_rate || probe.format.bit_rate) || 0 },
-    audio: a.map((t) => ({ codec: t.codec_name, channels: t.channels, lang: t.tags && t.tags.language })),
+    audio: a.map((t, i) => ({ index: i, codec: t.codec_name, codecLong: t.codec_long_name, channels: t.channels, layout: t.channel_layout,
+      sampleRate: Number(t.sample_rate) || 0, bitrate: Number(t.bit_rate) || 0, lang: t.tags && t.tags.language, title: t.tags && t.tags.title,
+      isDefault: !!(t.disposition && t.disposition.default) })),
     subtitles: s.length,
   };
 }
@@ -66,6 +68,13 @@ class JobQueue extends EventEmitter {
       }).catch((e) => { job.status = 'failed'; job.error = e.message; this.emit('update', job); });
     }
     return added;
+  }
+
+  setAudioTracks(id, tracks) {
+    const j = this.jobs.get(id); if (!j) return null;
+    j.audioTracks = Array.isArray(tracks) ? tracks : null;
+    this.emit('update', j);
+    return j;
   }
 
   remove(id) {
@@ -124,7 +133,7 @@ class JobQueue extends EventEmitter {
     if (s.videoCodec !== 'copy' && !encoderId) {
       job.status = 'failed'; job.error = `No working encoder for ${s.videoCodec.toUpperCase()}`; this.emit('update', job); this.pump(); return;
     }
-    const spec = { ...s, input: job.input, encoderId, outputDir: s.outputMode === 'source' ? '' : s.outputDir };
+    const spec = { ...s, input: job.input, encoderId, outputDir: s.outputMode === 'source' ? '' : s.outputDir, audioTracks: Array.isArray(job.audioTracks) ? job.audioTracks : null };
     job.encoderId = encoderId; job.output = outputPath(spec);
     const args = buildArgs(spec, job.probe, { hwaccels: hw.hwaccels, softwareDecode });
     job.status = 'running'; job.progress = 0; job.stats = {}; job.startedAt = Date.now();

@@ -152,6 +152,30 @@ button, select, input { font-family: inherit; font-size: inherit; color: inherit
 .job.selected { border-color: var(--steel); background: var(--panel-2); box-shadow: inset 3px 0 0 var(--amber); }
 .job { cursor: pointer; }
 
+/* ---------- preview tabs & audio table ---------- */
+.preview-tabs { display: flex; gap: 2px; padding: 6px 8px 0; background: var(--bg); border-bottom: 1px solid var(--border); }
+.preview-tabs button { background: transparent; border: 1px solid transparent; border-bottom: 0; color: var(--muted); padding: 6px 14px; border-radius: 7px 7px 0 0; cursor: pointer; font-size: 12.5px; letter-spacing: .04em; }
+.preview-tabs button:hover { color: var(--steel-bright); }
+.preview-tabs button.on { background: var(--panel-2); border-color: var(--border); color: var(--amber); font-weight: 700; }
+.preview-tabs .count:empty { display: none; }
+.audio-panel { background: var(--bg); padding: 8px 10px 12px; }
+.audio-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.audio-mode { font-size: 12px; color: var(--muted); }
+.audio-mode b { color: var(--amber); }
+.audio-table { width: 100%; border-collapse: separate; border-spacing: 0 4px; font-size: 12.5px; }
+.audio-table th { text-align: left; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 0 6px 2px; }
+.audio-table td { padding: 0 3px; vertical-align: middle; }
+.audio-table tr.track td { background: var(--panel); }
+.audio-table tr.track td:first-child { border-radius: 7px 0 0 7px; padding-left: 6px; }
+.audio-table tr.track td:last-child { border-radius: 0 7px 7px 0; }
+.audio-table .select { padding: 5px 24px 5px 8px; font-size: 12.5px; }
+.audio-table td.src { width: 42%; }
+.audio-table td.rm { width: 30px; text-align: center; }
+.audio-table .rm button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 4px 6px; }
+.audio-table .rm button:hover { color: var(--danger); }
+.audio-table .note { font-size: 11px; color: var(--amber-deep); padding: 0 6px 4px; }
+.audio-empty { padding: 14px; text-align: center; color: var(--muted); font-size: 12.5px; border: 1px dashed var(--border-2); border-radius: 8px; }
+
 /* ---------- settings ---------- */
 .settings-body { overflow-y: auto; padding: 6px 16px 16px; flex: 1; }
 .group { padding: 12px 0; border-bottom: 1px solid var(--border); }

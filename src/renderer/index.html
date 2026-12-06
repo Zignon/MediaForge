@@ -40,6 +40,10 @@
           <button class="preview-close" id="previewClose" title="Close preview">✕</button>
           <div class="preview-badge" id="previewBadge"></div>
         </div>
+        <div class="preview-tabs">
+          <button class="on" data-tab="frame">Preview</button>
+          <button data-tab="audio">Audio tracks <span class="count" id="audioTabCount"></span></button>
+        </div>
         <div class="preview-strip" id="previewStrip"></div>
         <div class="preview-controls">
           <button class="btn ghost tiny" id="previewPrev" title="Back 10 s">⟸</button>
@@ -48,6 +52,21 @@
           <span class="preview-time" id="previewTime">0:00 / 0:00</span>
         </div>
         <div class="preview-info" id="previewInfo"></div>
+        <div class="audio-panel hidden" id="audioPanel">
+          <div class="audio-head">
+            <span id="audioMode" class="audio-mode"></span>
+            <div class="head-actions">
+              <button class="btn ghost tiny" id="audioAdd">＋ Add track</button>
+              <button class="btn ghost tiny" id="audioAddAll" title="One track per source track, using the defaults">Add all sources</button>
+              <button class="btn ghost tiny" id="audioReset">Use defaults</button>
+            </div>
+          </div>
+          <table class="audio-table">
+            <thead><tr><th>Source</th><th>Codec</th><th>Bitrate</th><th>Mixdown</th><th></th></tr></thead>
+            <tbody id="audioRows"></tbody>
+          </table>
+          <div class="audio-empty hidden" id="audioEmpty">No audio tracks will be included in the output.</div>
+        </div>
       </div>
       <div class="queue-list" id="queueList">
         <div class="empty" id="emptyState">
@@ -132,16 +151,22 @@
 
         <div class="group">
           <div class="group-title">Audio &amp; subtitles</div>
-          <label class="row"><span>Audio</span>
+          <label class="row"><span>Audio tracks</span>
+            <select id="audioSelection" class="select"><option value="first">First track only</option><option value="all">All tracks</option></select></label>
+          <label class="row"><span>Audio codec</span>
             <select id="audioCodec" class="select">
               <option value="copy">Copy original</option><option value="aac">AAC</option><option value="ac3">AC-3 (Dolby)</option>
               <option value="eac3">E-AC-3</option><option value="mp3">MP3</option><option value="opus">Opus</option><option value="flac">FLAC</option><option value="none">No audio</option>
             </select></label>
           <label class="row" id="audioBitrateRow"><span>Audio bitrate</span>
             <select id="audioBitrate" class="select">
-              <option value="96">96 kbps</option><option value="128">128 kbps</option><option value="160">160 kbps</option>
-              <option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option><option value="640">640 kbps</option>
+              <option value="0">Auto</option><option value="96">96 kbps</option><option value="128">128 kbps</option><option value="160">160 kbps</option>
+              <option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option><option value="384">384 kbps</option>
+              <option value="448">448 kbps</option><option value="640">640 kbps</option><option value="768">768 kbps</option>
             </select></label>
+          <label class="row" id="audioMixdownRow"><span>Mixdown</span>
+            <select id="audioMixdown" class="select"><option value="auto">Auto</option><option value="source">Same as source</option><option value="mono">Mono</option><option value="stereo">Stereo</option><option value="5.1">5.1 channels</option><option value="7.1">7.1 channels</option></select></label>
+          <div class="hint" style="margin-left:0">Defaults for every file. Select a file in the queue and open its <b>Audio</b> tab to pick tracks individually.</div>
           <label class="row"><span>Subtitles</span>
             <select id="subtitles" class="select"><option value="keep">Keep when supported</option><option value="drop">Drop</option></select></label>
           <label class="row check"><input type="checkbox" id="stripMetadata"><span>Remove all metadata (titles, tags, chapters, encoder info)</span></label>
